@@ -1,6 +1,8 @@
 <!doctype html>
 <html lang="id">
 <head>
+<link rel="manifest" href="./manifest.json">
+<meta name="theme-color" content="#241654">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SSFC Sorong Manajemen</title>
@@ -2533,5 +2535,12 @@ if(restoreSession()){
 }
 syncInitialSupabase();
 </script>
+  <script>
+  if ("serviceWorker" in navigator) {
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    });
+  }
+  </script>
 </body>
 </html>
