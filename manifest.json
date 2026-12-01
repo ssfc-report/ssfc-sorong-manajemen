@@ -1,0 +1,31 @@
+{
+  "name": "SSFC Pengda Sorong Management",
+  "short_name": "SSFC Sorong",
+  "description": "Aplikasi Manajemen Organisasi SSFC Pengda Sorong",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#180c3b",
+  "theme_color": "#241654",
+  "icons": [
+    {
+      "src": "./icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}
