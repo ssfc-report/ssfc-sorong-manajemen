@@ -1,0 +1,245 @@
+<script>
+// === SSFC SORONG — NOTIFIKASI PER AKUN / ID (SIAP COPY-PASTE) ===
+window.SSFCNotifStore = (() => {
+  function getUserId(user) {
+    if (!user) return "default_user";
+    if (typeof user === "string") return user.trim() || "default_user";
+    return String(
+      user.id ||
+      user.uid ||
+      user.user_id ||
+      user.memberId ||
+      user.username ||
+      user.email ||
+      user.name ||
+      "default_user"
+    );
+  }
+
+  function normalizeList(notifications) {
+    return Array.isArray(notifications) ? notifications : [];
+  }
+
+  function normalizeMeta(meta) {
+    return meta && typeof meta === "object" ? meta : {};
+  }
+
+  function isRead(notif, user, userNotifMeta) {
+    if (!notif) return false;
+    const uid = getUserId(user);
+    const nid = String(notif.id ?? notif.eventKey ?? "");
+    const readBy = Array.isArray(notif.readBy) ? notif.readBy.map(String) : [];
+    const meta = normalizeMeta(userNotifMeta);
+    const metaReadIds = Array.isArray(meta?.[uid]?.readIds)
+      ? meta[uid].readIds.map(String)
+      : [];
+    return readBy.includes(uid) || (nid !== "" && metaReadIds.includes(nid));
+  }
+
+  function unreadCount(notifications, user, userNotifMeta) {
+    return normalizeList(notifications).filter(
+      (n) => !isRead(n, user, userNotifMeta)
+    ).length;
+  }
+
+  function addNotification(stateData, payload, creatorUser) {
+    const baseData = stateData && typeof stateData === "object" ? stateData : {};
+    const list = normalizeList(baseData.notifications);
+    const creatorId = creatorUser ? getUserId(creatorUser) : null;
+
+    const id = String(
+      payload?.id ||
+      payload?.eventKey ||
+      `notif_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    );
+    const eventKey = payload?.eventKey ? String(payload.eventKey) : null;
+
+    const alreadyExists = list.some(
+      (item) =>
+        String(item?.id ?? "") === id ||
+        (eventKey && String(item?.eventKey ?? "") === eventKey)
+    );
+    if (alreadyExists) {
+      return { ...baseData, notifications: list };
+    }
+
+    const initialReadBy = Array.isArray(payload?.readBy)
+      ? Array.from(new Set(payload.readBy.map(String)))
+      : creatorId
+      ? [creatorId]
+      : [];
+
+    const newItem = {
+      id,
+      eventKey,
+      title: String(payload?.title || "Pemberitahuan baru"),
+      body: String(payload?.body || ""),
+      target: String(payload?.target || "overview"),
+      createdAt: payload?.createdAt || new Date().toISOString(),
+      createdBy: creatorId,
+      readBy: initialReadBy,
+    };
+
+    return {
+      ...baseData,
+      notifications: [newItem, ...list],
+    };
+  }
+
+  function markRead(stateData, notifId, user) {
+    const baseData = stateData && typeof stateData === "object" ? stateData : {};
+    const uid = getUserId(user);
+    const targetId = String(notifId);
+    const list = normalizeList(baseData.notifications);
+    const meta = normalizeMeta(baseData.userNotifMeta);
+
+    const nextNotifications = list.map((item) => {
+      const itemId = String(item?.id ?? "");
+      const itemKey = String(item?.eventKey ?? "");
+      if (itemId !== targetId && itemKey !== targetId) return item;
+      const prevReadBy = Array.isArray(item.readBy) ? item.readBy.map(String) : [];
+      if (prevReadBy.includes(uid)) return item;
+      return {
+        ...item,
+        readBy: [...prevReadBy, uid],
+      };
+    });
+
+    const prevUserMeta = meta[uid] && typeof meta[uid] === "object" ? meta[uid] : {};
+    const prevReadIds = Array.isArray(prevUserMeta.readIds)
+      ? prevUserMeta.readIds.map(String)
+      : [];
+
+    return {
+      ...baseData,
+      notifications: nextNotifications,
+      userNotifMeta: {
+        ...meta,
+        [uid]: {
+          ...prevUserMeta,
+          readIds: prevReadIds.includes(targetId)
+            ? prevReadIds
+            : [...prevReadIds, targetId],
+        },
+      },
+    };
+  }
+
+  function markAllRead(stateData, user) {
+    const baseData = stateData && typeof stateData === "object" ? stateData : {};
+    const uid = getUserId(user);
+    const list = normalizeList(baseData.notifications);
+    const meta = normalizeMeta(baseData.userNotifMeta);
+
+    const allIds = list
+      .map((item) => String(item?.id ?? item?.eventKey ?? ""))
+      .filter(Boolean);
+
+    const nextNotifications = list.map((item) => {
+      const prevReadBy = Array.isArray(item.readBy) ? item.readBy.map(String) : [];
+      if (prevReadBy.includes(uid)) return item;
+      return {
+        ...item,
+        readBy: [...prevReadBy, uid],
+      };
+    });
+
+    const prevUserMeta = meta[uid] && typeof meta[uid] === "object" ? meta[uid] : {};
+    const mergedReadIds = Array.from(
+      new Set([
+        ...(Array.isArray(prevUserMeta.readIds) ? prevUserMeta.readIds.map(String) : []),
+        ...allIds,
+      ])
+    );
+
+    return {
+      ...baseData,
+      notifications: nextNotifications,
+      userNotifMeta: {
+        ...meta,
+        [uid]: {
+          ...prevUserMeta,
+          readIds: mergedReadIds,
+          updatedAt: new Date().toISOString(),
+        },
+      },
+    };
+  }
+
+  function mergeState(currentStateData, incomingStateData) {
+    const cur = currentStateData && typeof currentStateData === "object" ? currentStateData : {};
+    const inc = incomingStateData && typeof incomingStateData === "object" ? incomingStateData : {};
+
+    const curList = normalizeList(cur.notifications);
+    const incList = normalizeList(inc.notifications);
+
+    const byKey = new Map();
+    const getDedupKey = (n) => String(n?.eventKey || n?.id || Math.random());
+
+    for (const item of [...incList, ...curList]) {
+      if (!item || typeof item !== "object") continue;
+      const key = getDedupKey(item);
+      const existing = byKey.get(key);
+      if (!existing) {
+        byKey.set(key, {
+          ...item,
+          readBy: Array.isArray(item.readBy)
+            ? Array.from(new Set(item.readBy.map(String)))
+            : [],
+        });
+      } else {
+        const unionReadBy = Array.from(
+          new Set([
+            ...(Array.isArray(existing.readBy) ? existing.readBy.map(String) : []),
+            ...(Array.isArray(item.readBy) ? item.readBy.map(String) : []),
+          ])
+        );
+        byKey.set(key, {
+          ...existing,
+          ...item,
+          id: existing.id || item.id,
+          eventKey: existing.eventKey || item.eventKey,
+          readBy: unionReadBy,
+        });
+      }
+    }
+
+    const curMeta = normalizeMeta(cur.userNotifMeta);
+    const incMeta = normalizeMeta(inc.userNotifMeta);
+    const allUids = Array.from(new Set([...Object.keys(incMeta), ...Object.keys(curMeta)]));
+    const mergedMeta = {};
+
+    for (const uid of allUids) {
+      const mCur = curMeta[uid] && typeof curMeta[uid] === "object" ? curMeta[uid] : {};
+      const mInc = incMeta[uid] && typeof incMeta[uid] === "object" ? incMeta[uid] : {};
+      mergedMeta[uid] = {
+        ...mInc,
+        ...mCur,
+        readIds: Array.from(
+          new Set([
+            ...(Array.isArray(mInc.readIds) ? mInc.readIds.map(String) : []),
+            ...(Array.isArray(mCur.readIds) ? mCur.readIds.map(String) : []),
+          ])
+        ),
+      };
+    }
+
+    return {
+      ...inc,
+      ...cur,
+      notifications: Array.from(byKey.values()),
+      userNotifMeta: mergedMeta,
+    };
+  }
+
+  return {
+    getUserId,
+    isRead,
+    unreadCount,
+    addNotification,
+    markRead,
+    markAllRead,
+    mergeState,
+  };
+})();
+</script>
